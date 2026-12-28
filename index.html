@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Free AI Cartoon Video Generator (9:16 Shorts/Reels)</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+      padding: 28px 14px;
+      margin: 0;
+    }
+    .card {
+      background: #1e293b;
+      padding: 24px;
+      border-radius: 16px;
+      max-width: 460px;
+      width: 100%;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+    }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    .sub { color: #94a3b8; font-size: 13px; margin: 0 0 14px; }
+    label {
+      display: block;
+      margin-top: 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+      font-weight: 600;
+    }
+    textarea, select, button {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 6px;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #fff;
+      font-size: 14px;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    button {
+      background: #6366f1;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 14px;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #status {
+      margin-top: 12px;
+      font-size: 13px;
+      color: #94a3b8;
+      min-height: 18px;
+    }
+    .preview-wrap {
+      margin: 16px auto 0;
+      width: 100%;
+      max-width: 280px;
+      aspect-ratio: 9 / 16;
+      background: #020617;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 1px solid #334155;
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+    .preview-wrap.ratio-16-9 {
+      max-width: 100%;
+      aspect-ratio: 16 / 9;
+    }
+    .preview-wrap.ratio-1-1 {
+      max-width: 300px;
+      aspect-ratio: 1 / 1;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .actions {
+      display: none;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .btn-green {
+      background: #10b981;
+      margin-top: 0;
+    }
+    .btn-secondary {
+      background: #334155;
+      text-align: center;
+      text-decoration: none;
+      color: #fff;
+      padding: 11px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      display: block;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>AI Cartoon Video Generator</h1>
+    <p class="sub">Shorts, Reels, Facebook & Moj ke liye vertical 9:16 ready video banayein.</p>
+
+    <label for="prompt">Cartoon Prompt</label>
+    <textarea id="prompt" rows="3" placeholder="Example: A cute cartoon cat dancing in a sunny garden"></textarea>
+
+    <div class="row">
+      <div>
+        <label for="style">Style</label>
+        <select id="style">
+          <option value="3D Pixar style cartoon, vibrant colors">3D Pixar</option>
+          <option value="2D anime cartoon style, clean lines">2D Anime</option>
+          <option value="cute Disney cartoon animation style">Classic 2D</option>
+        </select>
+      </div>
+      <div>
+        <label for="ratio">Format</label>
+        <select id="ratio" onchange="updatePreviewRatio()">
+          <option value="9:16" selected>9:16 (Reels/Shorts)</option>
+          <option value="1:1">1:1 (Square)</option>
+          <option value="16:9">16:9 (YouTube)</option>
+        </select>
+      </div>
+    </div>
+
+    <button id="genBtn" onclick="generateVideo()">Generate Cartoon Video</button>
+    <div id="status"></div>
+
+    <div id="previewWrap" class="preview-wrap">
+      <video id="outputVideo" controls loop playsinline muted></video>
+    </div>
+
+    <div id="actions" class="actions">
+      <button id="exportBtn" class="btn-green" onclick="exportFormattedVideo()">
+        Download 9:16 Video
+      </button>
+      <a id="rawDownloadBtn" class="btn-secondary" download="cartoon-original.mp4">
+        Download Original File (MP4)
+      </a>
+    </div>
+  </div>
+
+  <!-- Hidden canvas for 9:16 crop & export -->
+  <canvas id="exportCanvas" style="display:none;"></canvas>
+
+  <script>
+    const RATIO_CONFIG = {
+      "9:16": { width: 720, height: 1280, cls: "", label: "Download 9:16 Video" },
+      "1:1":  { width: 720, height: 720,  cls: "ratio-1-1", label: "Download 1:1 Video" },
+      "16:9": { width: 1280, height: 720, cls: "ratio-16-9", label: "Download 16:9 Video" }
+    };
+
+    function updatePreviewRatio() {
+      const ratio = document.getElementById("ratio").value;
+      const wrap = document.getElementById("previewWrap");
+      const exportBtn = document.getElementById("exportBtn");
+      const cfg = RATIO_CONFIG[ratio];
+
+      wrap.className = "preview-wrap " + cfg.cls;
+      exportBtn.textContent = cfg.label;
+    }
+
+    async function generateVideo() {
+      const promptInput = document.getElementById("prompt").value.trim();
+      const style = document.getElementById("style").value;
+      const ratio = document.getElementById("ratio").value;
+      const status = document.getElementById("status");
+      const btn = document.getElementById("genBtn");
+      const wrap = document.getElementById("previewWrap");
+      const video = document.getElementById("outputVideo");
+      const actions = document.getElementById("actions");
+      const rawDl = document.getElementById("rawDownloadBtn");
+
+      if (!promptInput) {
+        status.textContent = "Pehle ek cartoon prompt likhein.";
+        return;
+      }
+
+      btn.disabled = true;
+      wrap.style.display = "none";
+      actions.style.display = "none";
+      status.textContent = "AI video generate ho raha hai... (30–90 seconds lag sakte hain)";
+
+      const ratioHint = ratio === "9:16"
+        ? "vertical portrait framing, centered subject"
+        : ratio === "1:1"
+        ? "square centered composition"
+        : "wide cinematic framing";
+
+      try {
+        const res = await fetch("/api/generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt: `${promptInput}, ${style}, ${ratioHint}`,
+            aspectRatio: ratio
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.videoUrl) {
+          throw new Error(data.error || "Video generate nahi ho paya.");
+        }
+
+        updatePreviewRatio();
+        video.src = data.videoUrl;
+        rawDl.href = data.videoUrl;
+        wrap.style.display = "flex";
+        actions.style.display = "block";
+        video.play().catch(() => {});
+        status.textContent = "Video ready hai! Export button se exact format download karein.";
+      } catch (err) {
+        status.textContent = "Error: " + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // Client-side crop & export to selected aspect ratio (default 9:16)
+    async function exportFormattedVideo() {
+      const video = document.getElementById("outputVideo");
+      const canvas = document.getElementById("exportCanvas");
+      const ratio = document.getElementById("ratio").value;
+      const status = document.getElementById("status");
+      const exportBtn = document.getElementById("exportBtn");
+      const cfg = RATIO_CONFIG[ratio];
+
+      if (!video.src || video.readyState < 2) {
+        status.textContent = "Video load hone ka wait karein, phir dubara try karein.";
+        return;
+      }
+
+      canvas.width = cfg.width;
+      canvas.height = cfg.height;
+      const ctx = canvas.getContext("2d");
+
+      const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+        ? "video/webm;codecs=vp9"
+        : "video/webm";
+
+      const stream = canvas.captureStream(30);
+      const recorder = new MediaRecorder(stream, { mimeType });
+      const chunks = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+
+      exportBtn.disabled = true;
+      status.textContent = `${ratio} video export ho raha hai...`;
+
+      // Restart video from beginning for a clean full-length capture
+      const wasLooping = video.loop;
+      video.loop = false;
+      video.currentTime = 0;
+
+      const drawFrame = () => {
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const targetRatio = cfg.width / cfg.height;
+        const srcRatio = vw / vh;
+
+        let sx = 0, sy = 0, sw = vw, sh = vh;
+        if (srcRatio > targetRatio) {
+          // Source wider than target -> crop left & right
+          sw = vh * targetRatio;
+          sx = (vw - sw) / 2;
+        } else {
+          // Source taller than target -> crop top & bottom
+          sh = vw / targetRatio;
+          sy = (vh - sh) / 2;
+        }
+
+        ctx.drawImage(video, sx, sy, sw, sh, 0, 0, cfg.width, cfg.height);
+        if (!video.paused && !video.ended) {
+          requestAnimationFrame(drawFrame);
+        }
+      };
+
+      recorder.onstop = () => {
+        video.loop = wasLooping;
+        const blob = new Blob(chunks, { type: "video/webm" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `cartoon-${ratio.replace(":", "x")}.webm`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+        exportBtn.disabled = false;
+        status.textContent = `${ratio} video download ho gaya!`;
+      };
+
+      recorder.start();
+      await video.play();
+      drawFrame();
+
+      video.onended = () => {
+        if (recorder.state === "recording") recorder.stop();
+        video.onended = null;
+      };
+    }
+
+    updatePreviewRatio();
+  </script>
+</body>
+</html>
